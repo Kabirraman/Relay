@@ -65,18 +65,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Build Relay and install hosted-only browser tooling
+      - name: Build Relay
         run: |
           mkdir -p "evidence/${{ matrix.devices }}"
           dotnet build IotTelemetry.sln -c Release 2>&1 | tee "evidence/${{ matrix.devices }}/build.txt"
           cd frontend
           npm ci --no-audit --no-fund
           npm run build
-          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
-          npx playwright install --with-deps chromium
           cd ..
           mkdir -p src/Telemetry.Api/wwwroot
           cp -a frontend/dist/. src/Telemetry.Api/wwwroot/
+      - name: Install isolated hosted-only browser tooling
+        run: |
+          mkdir -p "$RUNNER_TEMP/relay-browser"
+          npm install --prefix "$RUNNER_TEMP/relay-browser" --no-audit --no-fund playwright@1.56.1
+          ln -s "$RUNNER_TEMP/relay-browser/node_modules/playwright" frontend/node_modules/playwright
+          "$RUNNER_TEMP/relay-browser/node_modules/.bin/playwright" install --with-deps chromium
       - name: Start isolated infrastructure on runner
         run: |
           docker run -d --name relay-db -p 127.0.0.1:5432:5432 +            -e POSTGRES_PASSWORD=relay-test-only -e POSTGRES_DB=telemetry +            timescale/timescaledb:2.17.2-pg16
