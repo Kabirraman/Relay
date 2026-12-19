@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   tests:
     runs-on: ubuntu-24.04
@@ -32,6 +36,7 @@ jobs:
         working-directory: frontend
         run: |
           npm ci 2>&1 | tee ../evidence/tests/npm-ci.txt
+          npm audit --json > ../evidence/tests/npm-audit.json || true
           npm run typecheck 2>&1 | tee ../evidence/tests/typecheck.txt
           npm run lint 2>&1 | tee ../evidence/tests/lint.txt
           npm run test 2>&1 | tee ../evidence/tests/frontend-tests.txt

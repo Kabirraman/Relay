@@ -447,7 +447,7 @@ try {
   await page.screenshot({ path: resolve(evidence, 'desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 400, height: 850 });
   assert(
-    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth),
     'Mobile page overflows',
   );
   await page.screenshot({ path: resolve(evidence, 'mobile.png'), fullPage: true });
