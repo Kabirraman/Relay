@@ -1,0 +1,29 @@
+{
+  "Database": {
+    "Host": "127.0.0.1",
+    "Port": 5432,
+    "Name": "telemetry",
+    "Username": "postgres",
+    "Password": "",
+    "MaintenanceDatabase": "postgres",
+    "PsqlPath": ""
+  },
+  "Mqtt": {
+    "Host": "127.0.0.1",
+    "Port": 1883,
+    "StartLocalBroker": false,
+    "ExecutablePath": ""
+  },
+  "ApiPort": 8080,
+  "FrontendPort": 5173,
+  "Simulator": {
+    "Devices": 200,
+    "RatePerDevice": 5
+  },
+  "Ingestion": {
+    "QueueCapacity": 100000,
+    "WriterCount": 2,
+    "MaxBatchSize": 5000,
+    "MaxBatchDelayMs": 500
+  }
+}
