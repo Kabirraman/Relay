@@ -18,9 +18,6 @@ var deviceCount = config.GetValue("Simulator:Devices", 200);
 var ratePerDevice = config.GetValue("Simulator:RatePerDevice", 5.0);
 
 using var cts = new CancellationTokenSource();
-Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
-AppDomain.CurrentDomain.ProcessExit += (_, _) => cts.Cancel();
-_ = LocalShutdown.WatchAsync(cts.Cancel, cts.Token);
 
 var devices = Enumerable.Range(1, deviceCount).Select(i => new SimulatedDevice($"sensor-{i:D4}")).ToArray();
 var client = new MqttFactory().CreateMqttClient();
@@ -40,6 +37,11 @@ var next = 0;
 long sent = 0;
 long totalSent = 0;
 var reportClock = Stopwatch.StartNew();
+ConsoleCancelEventHandler cancelHandler = (_, e) => { e.Cancel = true; cts.Cancel(); };
+EventHandler exitHandler = (_, _) => cts.Cancel();
+Console.CancelKeyPress += cancelHandler;
+AppDomain.CurrentDomain.ProcessExit += exitHandler;
+var shutdownWatch = LocalShutdown.WatchAsync(cts.Cancel, cts.Token);
 
 try
 {
@@ -93,6 +95,10 @@ catch (OperationCanceledException)
 }
 finally
 {
+    Console.CancelKeyPress -= cancelHandler;
+    AppDomain.CurrentDomain.ProcessExit -= exitHandler;
+    cts.Cancel();
+    await shutdownWatch;
     Console.WriteLine($"final total_sent={totalSent}");
     if (client.IsConnected)
         await client.DisconnectAsync();

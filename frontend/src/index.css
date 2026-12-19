@@ -189,6 +189,8 @@ h2 {
 }
 .device-scroll {
   overflow: auto;
+  min-width: 0;
+  max-width: 100%;
   height: 386px;
 }
 table {
@@ -257,9 +259,15 @@ td button {
   padding: 10px 20px 0;
 }
 .chart {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
   min-height: 340px;
   height: 386px;
   padding: 18px 20px 8px;
+}
+.chart canvas {
+  max-width: 100%;
 }
 .empty {
   min-height: 260px;
@@ -316,7 +324,7 @@ td button {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .dashboard-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 600px) {

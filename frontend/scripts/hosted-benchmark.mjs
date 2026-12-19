@@ -444,12 +444,29 @@ try {
   await selectDevice('sensor-0002');
   await page.screenshot({ path: resolve(evidence, 'desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 400, height: 850 });
-  assert(
-    await page.evaluate(
+  try {
+    await page.waitForFunction(
       () => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth,
-    ),
-    'Mobile page overflows',
-  );
+      undefined,
+      { timeout: 8000 },
+    );
+  } catch (error) {
+    await page.screenshot({ path: resolve(evidence, 'mobile-overflow.png'), fullPage: true });
+    const layout = await page.evaluate(() => ({
+      width: globalThis.innerWidth,
+      scrollWidth: globalThis.document.documentElement.scrollWidth,
+      overflowing: Array.from(
+        globalThis.document.querySelectorAll('main, .panel, .chart, canvas, .device-scroll'),
+      ).map((element) => ({
+        element: element.tagName,
+        className: element.className,
+        width: element.getBoundingClientRect().width,
+        scrollWidth: element.scrollWidth,
+      })),
+    }));
+    save('mobile-layout.json', layout);
+    throw error;
+  }
   await page.screenshot({ path: resolve(evidence, 'mobile.png'), fullPage: true });
   await page.setViewportSize({ width: 1365, height: 768 });
   checks.browser = {
