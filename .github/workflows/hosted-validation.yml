@@ -35,7 +35,7 @@ jobs:
       - name: Frontend checks and build
         working-directory: frontend
         run: |
-          npm ci 2>&1 | tee ../evidence/tests/npm-ci.txt
+          npm ci --no-audit --no-fund 2>&1 | tee ../evidence/tests/npm-ci.txt
           npm audit --json > ../evidence/tests/npm-audit.json || true
           npm run typecheck 2>&1 | tee ../evidence/tests/typecheck.txt
           npm run lint 2>&1 | tee ../evidence/tests/lint.txt
@@ -70,9 +70,9 @@ jobs:
           mkdir -p "evidence/${{ matrix.devices }}"
           dotnet build IotTelemetry.sln -c Release 2>&1 | tee "evidence/${{ matrix.devices }}/build.txt"
           cd frontend
-          npm ci
+          npm ci --no-audit --no-fund
           npm run build
-          npm install --no-save --package-lock=false playwright@1.56.1
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
           npx playwright install --with-deps chromium
           cd ..
           mkdir -p src/Telemetry.Api/wwwroot

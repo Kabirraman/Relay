@@ -248,15 +248,13 @@ function phaseRate(samples, key) {
 }
 
 function cpuTimes() {
-  return os
-    .cpus()
-    .reduce(
-      (acc, cpu) => ({
-        idle: acc.idle + cpu.times.idle,
-        total: acc.total + Object.values(cpu.times).reduce((a, b) => a + b, 0),
-      }),
-      { idle: 0, total: 0 },
-    );
+  return os.cpus().reduce(
+    (acc, cpu) => ({
+      idle: acc.idle + cpu.times.idle,
+      total: acc.total + Object.values(cpu.times).reduce((a, b) => a + b, 0),
+    }),
+    { idle: 0, total: 0 },
+  );
 }
 const tickRate = Number(execFileSync('getconf', ['CLK_TCK'], { encoding: 'utf8' }).trim());
 function processStats(service) {
@@ -447,12 +445,20 @@ try {
   await page.screenshot({ path: resolve(evidence, 'desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 400, height: 850 });
   assert(
-    await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth),
+    await page.evaluate(
+      () => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth,
+    ),
     'Mobile page overflows',
   );
   await page.screenshot({ path: resolve(evidence, 'mobile.png'), fullPage: true });
   await page.setViewportSize({ width: 1365, height: 768 });
-  checks.browser = { desktop: true, mobile: true, selection: true, realChart: true };
+  checks.browser = {
+    desktop: true,
+    mobile: true,
+    selection: true,
+    realChart: true,
+    version: browser.version(),
+  };
   await delay(Math.max(0, warmupSeconds * 1000 - (Date.now() - publishStart)));
   await waitFor('post-warmup ingestion sample', () =>
     ingestionSamples.some((s) => s.time >= publishStart + warmupSeconds * 1000),
@@ -474,6 +480,10 @@ try {
     'Missing measurement snapshots',
   );
   if (count === 100) {
+    const sensorRow = page.locator('tr').filter({
+      has: page.getByRole('button', { name: 'sensor-0002', exact: true }),
+    });
+    const previousReading = await sensorRow.innerText();
     await connection.stop();
     await stopService(api);
     await page.locator('.connection:not(.live)').waitFor({ timeout: 25000 });
@@ -481,6 +491,11 @@ try {
     api = await startApi('api-restart');
     await page.locator('.connection.live').waitFor({ timeout: 45000 });
     await selectDevice('sensor-0002');
+    await waitFor(
+      'new browser readings after reconnection',
+      async () => (await sensorRow.innerText()) !== previousReading,
+      20000,
+    );
     checks.browser.reconnection = true;
     await page.screenshot({ path: resolve(evidence, 'reconnected.png'), fullPage: true });
   }
