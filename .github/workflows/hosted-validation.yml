@@ -1,0 +1,103 @@
+name: Hosted telemetry validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [relay-hosted-validation]
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Compile and run xUnit
+        run: |
+          mkdir -p evidence/tests
+          dotnet build IotTelemetry.sln -c Release 2>&1 | tee evidence/tests/backend-build.txt
+          dotnet test IotTelemetry.sln -c Release --no-build --logger "trx;LogFileName=backend.trx" --results-directory "$GITHUB_WORKSPACE/evidence/tests" 2>&1 | tee evidence/tests/backend-tests.txt
+      - name: Frontend checks and build
+        working-directory: frontend
+        run: |
+          npm ci 2>&1 | tee ../evidence/tests/npm-ci.txt
+          npm run typecheck 2>&1 | tee ../evidence/tests/typecheck.txt
+          npm run lint 2>&1 | tee ../evidence/tests/lint.txt
+          npm run test 2>&1 | tee ../evidence/tests/frontend-tests.txt
+          npm run build 2>&1 | tee ../evidence/tests/frontend-build.txt
+      - name: Upload automated test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relay-automated-tests
+          path: evidence/tests/
+          retention-days: 1
+
+  workload:
+    needs: tests
+    strategy:
+      fail-fast: false
+      matrix:
+        devices: [100, 200, 500, 1000]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build Relay and install hosted-only browser tooling
+        run: |
+          mkdir -p "evidence/${{ matrix.devices }}"
+          dotnet build IotTelemetry.sln -c Release 2>&1 | tee "evidence/${{ matrix.devices }}/build.txt"
+          cd frontend
+          npm ci
+          npm run build
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+          cd ..
+          mkdir -p src/Telemetry.Api/wwwroot
+          cp -a frontend/dist/. src/Telemetry.Api/wwwroot/
+      - name: Start isolated infrastructure on runner
+        run: |
+          docker run -d --name relay-db -p 127.0.0.1:5432:5432 +            -e POSTGRES_PASSWORD=relay-test-only -e POSTGRES_DB=telemetry +            timescale/timescaledb:2.17.2-pg16
+          docker run -d --name relay-mqtt --network host +            -v "$PWD/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" +            eclipse-mosquitto:2.0.20
+          for i in $(seq 1 60); do
+            if docker exec relay-db pg_isready -h 127.0.0.1 -U postgres -d telemetry >/dev/null; then break; fi
+            sleep 2
+          done
+          docker exec relay-db pg_isready -h 127.0.0.1 -U postgres -d telemetry
+          docker exec -i relay-db psql -X -U postgres -d telemetry -v ON_ERROR_STOP=1 < db/init.sql +            2>&1 | tee "evidence/${{ matrix.devices }}/schema-initialization.txt"
+          docker image inspect timescale/timescaledb:2.17.2-pg16 eclipse-mosquitto:2.0.20 +            --format '{{json .RepoDigests}}' > "evidence/${{ matrix.devices }}/image-digests.txt"
+      - name: Run real telemetry workload and browser checks
+        run: node frontend/scripts/hosted-benchmark.mjs "${{ matrix.devices }}"
+      - name: Preserve infrastructure logs
+        if: always()
+        run: |
+          mkdir -p "evidence/${{ matrix.devices }}"
+          docker logs relay-db > "evidence/${{ matrix.devices }}/database.txt" 2>&1 || true
+          docker logs relay-mqtt > "evidence/${{ matrix.devices }}/mosquitto.txt" 2>&1 || true
+      - name: Upload measurement and verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relay-benchmark-${{ matrix.devices }}
+          path: evidence/${{ matrix.devices }}/
+          retention-days: 1
+      - name: Dispose of isolated containers
+        if: always()
+        run: docker rm -f relay-db relay-mqtt || true

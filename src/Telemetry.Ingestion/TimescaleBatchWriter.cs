@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Threading.Channels;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -19,6 +20,7 @@ public sealed class TimescaleBatchWriter(
     ILogger<TimescaleBatchWriter> logger) : BackgroundService
 {
     private const int MaxAttempts = 5;
+    private readonly bool _measureCopy = Environment.GetEnvironmentVariable("RELAY_BENCHMARK_COPY_TIMING") == "1";
 
     private const string CopyCommand =
         "COPY telemetry (time, device_id, temperature, humidity, battery) FROM STDIN (FORMAT BINARY)";
@@ -47,8 +49,12 @@ public sealed class TimescaleBatchWriter(
         {
             try
             {
+                var started = _measureCopy ? Stopwatch.GetTimestamp() : 0;
                 await CopyAsync(batch);
                 metrics.OnWritten(batch.Count);
+                if (_measureCopy)
+                    logger.LogInformation("benchmark_copy_ms={ElapsedMs:F3} rows={Rows}",
+                        Stopwatch.GetElapsedTime(started).TotalMilliseconds, batch.Count);
                 return;
             }
             catch (Exception ex) when (attempt < MaxAttempts)

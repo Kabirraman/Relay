@@ -38,6 +38,7 @@ using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(1000 / ticksPerSec
 var carry = 0.0;
 var next = 0;
 long sent = 0;
+long totalSent = 0;
 var reportClock = Stopwatch.StartNew();
 
 try
@@ -76,11 +77,12 @@ try
 
             await client.PublishAsync(message, cts.Token);
             sent++;
+            totalSent++;
         }
 
         if (reportClock.Elapsed >= TimeSpan.FromSeconds(10))
         {
-            Console.WriteLine($"{DateTime.UtcNow:HH:mm:ss} sent={sent} rate={sent / reportClock.Elapsed.TotalSeconds:F0}/s");
+            Console.WriteLine($"{DateTime.UtcNow:HH:mm:ss} sent={sent} rate={sent / reportClock.Elapsed.TotalSeconds:F0}/s total_sent={totalSent}");
             sent = 0;
             reportClock.Restart();
         }
@@ -91,6 +93,7 @@ catch (OperationCanceledException)
 }
 finally
 {
+    Console.WriteLine($"final total_sent={totalSent}");
     if (client.IsConnected)
         await client.DisconnectAsync();
     client.Dispose();

@@ -45,5 +45,8 @@ builder.Services.AddHostedService<MqttIngestionService>();
 
 var host = builder.Build();
 var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
+var metrics = host.Services.GetRequiredService<IngestionMetrics>();
+lifetime.ApplicationStopped.Register(() => Console.WriteLine(
+    $"final received={metrics.Received} written={metrics.Written} queue={channel.Reader.Count} rejected={metrics.Rejected} dropped={metrics.Dropped} failed={metrics.Failed}"));
 _ = LocalShutdown.WatchAsync(lifetime.StopApplication, lifetime.ApplicationStopping);
 host.Run();

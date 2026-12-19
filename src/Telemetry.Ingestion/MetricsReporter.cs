@@ -22,10 +22,10 @@ public sealed class MetricsReporter(
             {
                 long received = metrics.Received, written = metrics.Written;
                 logger.LogInformation(
-                    "received={ReceivedRate:F0}/s written={WrittenRate:F0}/s queue={Queue} total_written={Written} rejected={Rejected} dropped={Dropped} failed={Failed}",
+                    "received={ReceivedRate:F0}/s written={WrittenRate:F0}/s queue={Queue} total_written={Written} rejected={Rejected} dropped={Dropped} failed={Failed} total_received={Received}",
                     (received - lastReceived) / Interval.TotalSeconds,
                     (written - lastWritten) / Interval.TotalSeconds,
-                    queue.Count, written, metrics.Rejected, metrics.Dropped, metrics.Failed);
+                    queue.Count, written, metrics.Rejected, metrics.Dropped, metrics.Failed, received);
                 (lastReceived, lastWritten) = (received, written);
             }
         }
