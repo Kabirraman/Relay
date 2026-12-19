@@ -83,15 +83,15 @@ jobs:
           "$RUNNER_TEMP/relay-browser/node_modules/.bin/playwright" install --with-deps chromium
       - name: Start isolated infrastructure on runner
         run: |
-          docker run -d --name relay-db -p 127.0.0.1:5432:5432 +            -e POSTGRES_PASSWORD=relay-test-only -e POSTGRES_DB=telemetry +            timescale/timescaledb:2.17.2-pg16
-          docker run -d --name relay-mqtt --network host +            -v "$PWD/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" +            eclipse-mosquitto:2.0.20
+          docker run -d --name relay-db -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=relay-test-only -e POSTGRES_DB=telemetry timescale/timescaledb:2.17.2-pg16
+          docker run -d --name relay-mqtt --network host -v "$PWD/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" eclipse-mosquitto:2.0.20
           for i in $(seq 1 60); do
             if docker exec relay-db pg_isready -h 127.0.0.1 -U postgres -d telemetry >/dev/null; then break; fi
             sleep 2
           done
           docker exec relay-db pg_isready -h 127.0.0.1 -U postgres -d telemetry
-          docker exec -i relay-db psql -X -U postgres -d telemetry -v ON_ERROR_STOP=1 < db/init.sql +            2>&1 | tee "evidence/${{ matrix.devices }}/schema-initialization.txt"
-          docker image inspect timescale/timescaledb:2.17.2-pg16 eclipse-mosquitto:2.0.20 +            --format '{{json .RepoDigests}}' > "evidence/${{ matrix.devices }}/image-digests.txt"
+          docker exec -i relay-db psql -X -U postgres -d telemetry -v ON_ERROR_STOP=1 < db/init.sql 2>&1 | tee "evidence/${{ matrix.devices }}/schema-initialization.txt"
+          docker image inspect timescale/timescaledb:2.17.2-pg16 eclipse-mosquitto:2.0.20 --format '{{json .RepoDigests}}' > "evidence/${{ matrix.devices }}/image-digests.txt"
       - name: Run real telemetry workload and browser checks
         run: node frontend/scripts/hosted-benchmark.mjs "${{ matrix.devices }}"
       - name: Preserve infrastructure logs
